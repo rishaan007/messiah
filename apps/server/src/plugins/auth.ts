@@ -61,15 +61,26 @@ const authPlugin: FastifyPluginAsync<AuthPluginOptions> = async (fastify, opts) 
     let payload: jose.JWTPayload;
 
     try {
-      // 1. Verify cryptographic signature and claims
-      if (secretKey) {
-        // Symmetric verification
-        const result = await jose.jwtVerify(token, secretKey, {
-          // Audience or issuer checks if configured
-        });
+      // 1. Verify cryptographic signature and claims cleanly for both symmetric HMAC and asymmetric JWKS tokens
+      let tokenAlg: string | undefined;
+      try {
+        tokenAlg = jose.decodeProtectedHeader(token).alg;
+      } catch {
+        tokenAlg = undefined;
+      }
+
+      const isSymmetricAlg = !tokenAlg || tokenAlg.startsWith("HS");
+
+      if (isSymmetricAlg && secretKey) {
+        const result = await jose.jwtVerify(token, secretKey);
+        payload = result.payload;
+      } else if (!isSymmetricAlg && remoteJwks) {
+        const result = await jose.jwtVerify(token, remoteJwks);
+        payload = result.payload;
+      } else if (secretKey) {
+        const result = await jose.jwtVerify(token, secretKey);
         payload = result.payload;
       } else if (remoteJwks) {
-        // Asymmetric JWKS verification against Supabase endpoint
         const result = await jose.jwtVerify(token, remoteJwks);
         payload = result.payload;
       } else {

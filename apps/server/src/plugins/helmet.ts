@@ -2,8 +2,12 @@ import fp from "fastify-plugin";
 import helmet from "@fastify/helmet";
 import type { FastifyPluginAsync } from "fastify";
 
-const helmetPlugin: FastifyPluginAsync = async (fastify) => {
-  const isProduction = process.env.NODE_ENV === "production";
+export interface HelmetPluginOptions {
+  isProduction?: boolean;
+}
+
+const helmetPlugin: FastifyPluginAsync<HelmetPluginOptions> = async (fastify, opts) => {
+  const isProduction = opts?.isProduction ?? process.env.NODE_ENV === "production";
 
   await fastify.register(helmet, {
     contentSecurityPolicy: {

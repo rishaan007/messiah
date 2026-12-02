@@ -1,5 +1,6 @@
-import { Queue, type ConnectionOptions } from "bullmq";
+import { Queue } from "bullmq";
 import { prisma } from "@messiah/db";
+import { parseBullmqRedisConnection } from "@messiah/shared";
 import type { SwarmJobPayload } from "@messiah/agents";
 import type { WorkflowJobPayload } from "@messiah/workflows";
 
@@ -30,14 +31,8 @@ export class ChatQueueManager {
       return this.queue;
     }
 
-    // Parse Redis connection options for BullMQ
-    const parsedUrl = new URL(redisUrl);
-    const connection: ConnectionOptions = {
-      host: parsedUrl.hostname,
-      port: Number(parsedUrl.port) || 6379,
-      password: parsedUrl.password || undefined,
-      maxRetriesPerRequest: null, // Required by BullMQ
-    };
+    // Parse Redis / Valkey (redis:// or TLS rediss://) connection options for BullMQ
+    const connection = parseBullmqRedisConnection(redisUrl);
 
     this.queue = new Queue<GenerationJobPayload>(CHAT_GENERATION_QUEUE_NAME, {
       connection,

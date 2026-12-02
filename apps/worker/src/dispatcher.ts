@@ -1,5 +1,6 @@
-import { Queue, type ConnectionOptions } from "bullmq";
+import { Queue } from "bullmq";
 import { prisma } from "@messiah/db";
+import { parseBullmqRedisConnection } from "@messiah/shared";
 
 export const CHAT_GENERATION_QUEUE_NAME = "messiah-chat-generation";
 
@@ -9,13 +10,7 @@ export class OutboxDispatcher {
   private isSweeping = false;
 
   constructor(redisUrl: string) {
-    const parsedUrl = new URL(redisUrl);
-    const connection: ConnectionOptions = {
-      host: parsedUrl.hostname,
-      port: Number(parsedUrl.port) || 6379,
-      password: parsedUrl.password || undefined,
-      maxRetriesPerRequest: null,
-    };
+    const connection = parseBullmqRedisConnection(redisUrl);
 
     this.queue = new Queue(CHAT_GENERATION_QUEUE_NAME, {
       connection,

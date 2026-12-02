@@ -1,15 +1,32 @@
 import dotenv from "dotenv";
 dotenv.config();
 
+import { maskRedisUrlForLogs } from "@messiah/shared";
 import { WorkflowSchedulerEngine } from "@messiah/workflows";
 import { ChatGenerationWorker } from "./worker.js";
 import { OutboxDispatcher } from "./dispatcher.js";
+import { resolveWorkerVaultKey } from "./vault.js";
+
+function validateWorkerEnvironment(): void {
+  if (process.env.NODE_ENV === "production") {
+    if (!process.env.DATABASE_URL) {
+      throw new Error("[FATAL] DATABASE_URL is required in production for @messiah/worker.");
+    }
+    if (!process.env.REDIS_URL) {
+      throw new Error("[FATAL] REDIS_URL is required in production for @messiah/worker.");
+    }
+    resolveWorkerVaultKey();
+  }
+}
 
 async function main() {
+  validateWorkerEnvironment();
   const redisUrl = process.env.REDIS_URL || "redis://localhost:6380";
   const concurrency = Number(process.env.WORKER_CONCURRENCY) || 5;
 
-  console.log(`[Messiah Worker] Initializing with Redis at ${redisUrl} (concurrency: ${concurrency})...`);
+  console.log(
+    `[Messiah Worker] Initializing with Redis at ${maskRedisUrlForLogs(redisUrl)} (concurrency: ${concurrency})...`
+  );
 
   const worker = new ChatGenerationWorker(redisUrl, concurrency);
   await worker.start();

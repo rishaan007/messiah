@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { parseBullmqRedisConnection, maskRedisUrlForLogs } from "@messiah/shared";
 import { WorkerCancellationSubscriber } from "./cancellationSubscriber.js";
 import { OutboxDispatcher, CHAT_GENERATION_QUEUE_NAME } from "./dispatcher.js";
+import { resolveWorkerVaultKey } from "./vault.js";
 
 describe("WorkerCancellationSubscriber", () => {
   let subscriber: WorkerCancellationSubscriber;
@@ -33,5 +35,36 @@ describe("OutboxDispatcher", () => {
     const dispatcher = new OutboxDispatcher("redis://localhost:6380");
     expect(dispatcher).toBeDefined();
     dispatcher.close();
+  });
+
+  it("parses rediss:// TLS URLs cleanly and fails closed on missing production vault keys", () => {
+    const parsed = parseBullmqRedisConnection("rediss://default:p%40ssword@singapore-kv.internal:6380/2");
+    expect(parsed.host).toBe("singapore-kv.internal");
+    expect(parsed.port).toBe(6380);
+    expect(parsed.username).toBe("default");
+    expect(parsed.password).toBe("p@ssword");
+    expect(parsed.db).toBe(2);
+    expect(parsed.tls).toEqual({});
+    expect(parsed.maxRetriesPerRequest).toBeNull();
+
+    expect(maskRedisUrlForLogs("rediss://default:supersecret@kv.internal:6379")).toBe(
+      "rediss://default:REDACTED@kv.internal:6379"
+    );
+
+    const origNodeEnv = process.env.NODE_ENV;
+    const origVaultKey = process.env.VAULT_ENCRYPTION_KEY;
+    try {
+      process.env.NODE_ENV = "production";
+      delete process.env.VAULT_ENCRYPTION_KEY;
+      expect(() => resolveWorkerVaultKey()).toThrow(/VAULT_ENCRYPTION_KEY/);
+      process.env.VAULT_ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+      expect(() => resolveWorkerVaultKey()).toThrow(/VAULT_ENCRYPTION_KEY/);
+      process.env.VAULT_ENCRYPTION_KEY = "b".repeat(64);
+      expect(resolveWorkerVaultKey()).toBe("b".repeat(64));
+    } finally {
+      process.env.NODE_ENV = origNodeEnv;
+      if (origVaultKey !== undefined) process.env.VAULT_ENCRYPTION_KEY = origVaultKey;
+      else delete process.env.VAULT_ENCRYPTION_KEY;
+    }
   });
 });

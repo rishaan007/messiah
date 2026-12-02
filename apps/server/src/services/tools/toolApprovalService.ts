@@ -260,6 +260,16 @@ export class ToolApprovalService {
       }
 
       if (toolCall.status !== "AWAITING_APPROVAL") {
+        // Re-check approval status in case a concurrent device committed both approval & toolCall
+        // between Prisma's separate SELECT statements for approval and toolCall.
+        const latestApproval = await tx.toolApproval.findUnique({ where: { id: approvalId } });
+        if (latestApproval && latestApproval.status !== "PENDING") {
+          throw new ToolApprovalServiceError(
+            `Tool approval request is already ${latestApproval.status}.`,
+            400,
+            "ALREADY_DECIDED"
+          );
+        }
         throw new ToolApprovalServiceError(
           `Associated tool call is not awaiting approval (current status: ${toolCall.status}).`,
           400,

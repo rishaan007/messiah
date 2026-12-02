@@ -1,11 +1,11 @@
-import { Worker, type ConnectionOptions, type Job } from "bullmq";
+import { Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 import { prisma } from "@messiah/db";
 import { SwarmExecutionRuntime, type SwarmJobPayload } from "@messiah/agents";
 import { WorkflowExecutionRuntime, type WorkflowJobPayload } from "@messiah/workflows";
 import { MemoryService } from "@messiah/memory";
 import { defaultProviderRegistry, type ProviderChatMessage } from "@messiah/providers";
-import type { MessiahStreamEvent, SupportedProviderId, WorkspaceRole } from "@messiah/shared";
+import { parseBullmqRedisConnection, type MessiahStreamEvent, type SupportedProviderId, type WorkspaceRole } from "@messiah/shared";
 import {
   ToolAuthorizationService,
   computeArgumentsHash,
@@ -56,13 +56,7 @@ export class ChatGenerationWorker {
     });
     await this.redisPublisher.connect();
 
-    const parsedUrl = new URL(this.redisUrl);
-    const connection: ConnectionOptions = {
-      host: parsedUrl.hostname,
-      port: Number(parsedUrl.port) || 6379,
-      password: parsedUrl.password || undefined,
-      maxRetriesPerRequest: null,
-    };
+    const connection = parseBullmqRedisConnection(this.redisUrl);
 
     const swarmRuntime = new SwarmExecutionRuntime({
       decryptProviderSecret: (input) =>

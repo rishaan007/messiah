@@ -13,6 +13,9 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
+    "@messiah/web#typecheck": {
+      "dependsOn": ["^build", "build"]
+    },
     "test": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "**/*.test.ts", "**/*.test.tsx"]

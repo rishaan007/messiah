@@ -1,0 +1,140 @@
+# MESSIAH v1.0.0 — Render Blueprint Specification
+# Deployment Region: Singapore (all services and datastores co-located in private Singapore VPC)
+# Pre-deploy migrations run once inside messiah-api before traffic cutover (`prisma migrate deploy`).
+
+envVarGroups:
+  - name: messiah-runtime-defaults
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: RATE_LIMIT_MAX_PER_MIN
+        value: "180"
+
+databases:
+  - name: messiah-postgres
+    region: singapore
+    plan: basic-1gb
+    postgresMajorVersion: "16"
+    databaseName: messiah_prod
+    user: messiah_admin
+    # Private Render Singapore network only (zero public database exposure)
+    ipAllowList: []
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Managed Redis-compatible Key Value (Valkey) — Paid tier for persistence & BullMQ
+  # ----------------------------------------------------------------------------
+  - type: keyvalue
+    name: messiah-keyvalue
+    region: singapore
+    plan: 256mb
+    # CRITICAL for BullMQ reliability: never evict queued jobs or outbox coordination keys
+    maxmemoryPolicy: noeviction
+    # Private Render Singapore network only (zero public cache/queue exposure)
+    ipAllowList: []
+
+  # ----------------------------------------------------------------------------
+  # 2. Fastify 5 API & WebSocket Gateway (`apps/server`)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: messiah-api
+    runtime: docker
+    region: singapore
+    plan: starter
+    dockerfilePath: ./apps/server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    preDeployCommand: pnpm --filter @messiah/db exec prisma migrate deploy
+    envVars:
+      - fromGroup: messiah-runtime-defaults
+      - key: HOST
+        value: "0.0.0.0"
+      - key: PORT
+        value: "3001"
+      - key: DATABASE_POOL_MAX
+        value: "20"
+      - key: ENABLE_EMBEDDED_WORKER
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: messiah-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: messiah-keyvalue
+          property: connectionString
+      - key: CORS_ORIGIN
+        sync: false
+      - key: MESSIAH_ALLOWED_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: VAULT_ENCRYPTION_KEY
+        sync: false
+      - key: MESSIAH_METRICS_TOKEN
+        generateValue: true
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+
+  # ----------------------------------------------------------------------------
+  # 3. Next.js 16 Web Application & Installable PWA (`apps/web`)
+  # ----------------------------------------------------------------------------
+  - type: web
+    name: messiah-web
+    runtime: docker
+    region: singapore
+    plan: starter
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOSTNAME
+        value: "0.0.0.0"
+      - key: PORT
+        value: "3000"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_WS_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+
+  # ----------------------------------------------------------------------------
+  # 4. Private Background Worker (`apps/worker`) — BullMQ, Outbox & Cron Scheduler
+  # ----------------------------------------------------------------------------
+  - type: worker
+    name: messiah-worker
+    runtime: docker
+    region: singapore
+    plan: starter
+    dockerfilePath: ./apps/worker/Dockerfile
+    dockerContext: .
+    envVars:
+      - fromGroup: messiah-runtime-defaults
+      - key: WORKER_CONCURRENCY
+        value: "5"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: messiah-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: messiah-keyvalue
+          property: connectionString
+      # MUST match messiah-api's VAULT_ENCRYPTION_KEY identically to decrypt credentials
+      - key: VAULT_ENCRYPTION_KEY
+        sync: false

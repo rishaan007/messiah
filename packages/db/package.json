@@ -18,7 +18,9 @@
     "typecheck": "tsc --noEmit",
     "generate": "prisma generate",
     "push": "prisma db push",
-    "migrate": "prisma migrate dev"
+    "migrate": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "migrate:status": "prisma migrate status"
   },
   "dependencies": {
     "@prisma/client": "^6.4.1"

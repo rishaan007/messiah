@@ -18,13 +18,13 @@ RUN pnpm install --frozen-lockfile --filter @messiah/server...
 COPY . .
 RUN pnpm --filter @messiah/db exec prisma generate && pnpm --filter @messiah/server... build
 
-FROM node:24-alpine AS runner
+FROM base AS runner
 RUN addgroup -S messiah && adduser -S messiah -G messiah
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=builder /app .
+COPY --from=builder --chown=messiah:messiah /app .
 USER messiah
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:3001/health/live || exit 1
+  CMD sh -c 'wget -qO- "http://127.0.0.1:${PORT:-3001}/health/live" || exit 1'
 CMD ["node", "apps/server/dist/server.js"]

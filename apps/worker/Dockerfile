@@ -17,10 +17,10 @@ RUN pnpm install --frozen-lockfile --filter @messiah/worker...
 COPY . .
 RUN pnpm --filter @messiah/db exec prisma generate && pnpm --filter @messiah/worker... build
 
-FROM node:24-alpine AS runner
+FROM base AS runner
 RUN addgroup -S messiah && adduser -S messiah -G messiah
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=builder /app .
+COPY --from=builder --chown=messiah:messiah /app .
 USER messiah
 CMD ["node", "apps/worker/dist/index.js"]

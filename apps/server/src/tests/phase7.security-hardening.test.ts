@@ -5,6 +5,7 @@ import WebSocket from "ws";
 import { pino } from "pino";
 import { prisma } from "@messiah/db";
 import { buildApp } from "../app.js";
+import { parseBullmqRedisConnection, maskRedisUrlForLogs } from "@messiah/shared";
 import { loadAndValidateEnv, validateProductionSecurityConfig } from "../config/env.js";
 import { LOG_REDACT_PATHS } from "../utils/logger.js";
 import {
@@ -588,5 +589,84 @@ describe("MESSIAH Phase 7 — Production Hardening, Security Audit, Notification
     expect(snapshot.data.pendingApprovals.length).toBeGreaterThanOrEqual(2);
     const liveNotif = events.find((e) => e.event === "notification.created");
     expect(liveNotif.data.notification.title).toBe("Live Deployment Completed");
+
+    // Verify Redis TLS/rediss:// helper used by BullMQ queues & credential masking
+    const tlsOpts = parseBullmqRedisConnection("rediss://:my%2Bsecret@singapore.kv.internal:6379");
+    expect(tlsOpts.tls).toEqual({});
+    expect(tlsOpts.password).toBe("my+secret");
+    expect(maskRedisUrlForLogs("rediss://:my%2Bsecret@singapore.kv.internal:6379")).not.toContain("my%2Bsecret");
+
+    // Verify untrusted forwarding headers cannot bypass origin checks or trustProxy CIDRs
+    const spoofedWsOrigin = await app.inject({
+      method: "GET",
+      url: "/health/ready",
+      headers: {
+        Origin: "https://evil.attacker.example",
+        "X-Forwarded-Host": "app.messiah.example",
+        "X-Forwarded-For": "203.0.113.99",
+      },
+    });
+    expect(spoofedWsOrigin.statusCode).toBe(500);
+    expect(spoofedWsOrigin.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("ignores spoofed X-Forwarded-For headers from untrusted public IPs under production trustProxy CIDRs", async () => {
+    const prodEnv = loadAndValidateEnv({
+      NODE_ENV: "production",
+      LOG_LEVEL: "fatal",
+      CORS_ORIGIN: "https://app.messiah.example",
+      MESSIAH_ALLOWED_ORIGINS: "https://app.messiah.example",
+      SUPABASE_JWT_SECRET: "messiah_test_jwt_secret_minimum_32_characters_long",
+      VAULT_ENCRYPTION_KEY: "a".repeat(64),
+    });
+
+    const prodApp = await buildApp({ env: prodEnv, logger: false });
+    let observedIp = "";
+    prodApp.get("/__test_ip", async (req) => {
+      observedIp = req.ip;
+      return { ip: req.ip };
+    });
+
+    try {
+      const blockedCors = await prodApp.inject({
+        method: "GET",
+        url: "/health/live",
+        headers: {
+          Origin: "https://evil.attacker.example",
+          "X-Forwarded-Host": "app.messiah.example",
+        },
+      });
+      expect(blockedCors.statusCode).toBe(500);
+      expect(blockedCors.headers["access-control-allow-origin"]).toBeUndefined();
+
+      const allowedCors = await prodApp.inject({
+        method: "GET",
+        url: "/health/live",
+        headers: { Origin: "https://app.messiah.example" },
+      });
+      expect(allowedCors.statusCode).toBe(200);
+      expect(allowedCors.headers["access-control-allow-origin"]).toBe("https://app.messiah.example");
+      expect(allowedCors.headers["strict-transport-security"]).toContain("max-age=31536000");
+
+      // Public non-proxy peer cannot spoof X-Forwarded-For
+      await prodApp.inject({
+        method: "GET",
+        url: "/__test_ip",
+        remoteAddress: "198.51.100.77",
+        headers: { "X-Forwarded-For": "203.0.113.10" },
+      });
+      expect(observedIp).toBe("198.51.100.77");
+
+      // Trusted internal Render/VPC proxy CIDR forwards client IP accurately
+      await prodApp.inject({
+        method: "GET",
+        url: "/__test_ip",
+        remoteAddress: "10.0.1.5",
+        headers: { "X-Forwarded-For": "203.0.113.10" },
+      });
+      expect(observedIp).toBe("203.0.113.10");
+    } finally {
+      await prodApp.close();
+    }
   });
 });

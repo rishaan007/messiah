@@ -1,4 +1,5 @@
-import { Worker, type ConnectionOptions, type Job } from "bullmq";
+import { Worker, type Job } from "bullmq";
+import { parseBullmqRedisConnection } from "@messiah/shared";
 import type { SwarmJobPayload } from "@messiah/agents";
 import type { WorkflowJobPayload } from "@messiah/workflows";
 import { CHAT_GENERATION_QUEUE_NAME, type GenerationJobPayload } from "./chatQueue.js";
@@ -19,13 +20,7 @@ export class ChatWorkerManager {
       return this.worker;
     }
 
-    const parsedUrl = new URL(redisUrl);
-    const connection: ConnectionOptions = {
-      host: parsedUrl.hostname,
-      port: Number(parsedUrl.port) || 6379,
-      password: parsedUrl.password || undefined,
-      maxRetriesPerRequest: null,
-    };
+    const connection = parseBullmqRedisConnection(redisUrl);
 
     this.worker = new Worker<GenerationJobPayload>(
       CHAT_GENERATION_QUEUE_NAME,

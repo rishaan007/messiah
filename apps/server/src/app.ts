@@ -37,6 +37,15 @@ export interface BuildAppOptions {
   logger?: boolean;
 }
 
+const TRUSTED_PROXY_CIDRS = [
+  "127.0.0.1",
+  "::1",
+  "10.0.0.0/8",
+  "172.16.0.0/12",
+  "192.168.0.0/16",
+  "100.64.0.0/10",
+];
+
 export async function buildApp(opts: BuildAppOptions) {
   const loggerInstance =
     opts.logger !== false
@@ -44,15 +53,18 @@ export async function buildApp(opts: BuildAppOptions) {
       : undefined;
 
   const app = fastify({
+    trustProxy: opts.env.NODE_ENV === "production" ? TRUSTED_PROXY_CIDRS : false,
     ...(loggerInstance ? { loggerInstance } : { logger: false }),
   });
 
   // Core Security Plugins
+  const isProduction = opts.env.NODE_ENV === "production";
   await app.register(corsPlugin, {
     origin: opts.env.CORS_ORIGIN,
     extraOrigins: opts.env.MESSIAH_ALLOWED_ORIGINS,
+    isProduction,
   });
-  await app.register(helmetPlugin);
+  await app.register(helmetPlugin, { isProduction });
   await app.register(sensiblePlugin);
 
   // Persistence & Cache Plugins

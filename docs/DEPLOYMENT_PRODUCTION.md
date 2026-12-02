@@ -98,3 +98,14 @@ DATABASE_URL="postgresql://..." ./infrastructure/scripts/backup-postgres.sh /var
 - **Windows Desktop (`.msi` / NSIS + `messiah-win-appcontainer-helper.exe`)**: Compile [`apps/bridge-daemon/native/win-appcontainer-helper`](file:///Users/rishaankumar/Desktop/messiah/apps/bridge-daemon/native/win-appcontainer-helper/CMakeLists.txt) on Windows with MSVC (`cmake --build --config Release`), code-sign the helper + NSIS/MSI installers via Authenticode, and verify on a real Windows host before enabling `MESSIAH_WIN_APPCONTAINER_HELPER`.
 - **Linux Desktop (`.AppImage` / `.deb`)**: Build on Ubuntu via `.github/workflows/ci-release.yml` with `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `libsecret-1-dev`. Verify kernel unprivileged user namespaces (`bwrap`) on the target workstation before enabling sandboxed local execution.
 - **iOS & Android (`apps/mobile`)**: Open generated Capacitor projects via `npx cap add ios && npx cap sync` (requires full macOS Xcode) and `npx cap add android && npx cap sync` (requires Android Studio / SDK), configure APNs / Firebase Cloud Messaging keys, and upload signed App Store / Play Store bundles.
+
+---
+
+## 7. Render Production Deployment Reference
+
+For single-command managed Render Blueprint provisioning in the `singapore` region (Public Web, Public API/WebSocket, Private BullMQ Worker, Managed PostgreSQL 16 with `pgvector`, and Paid Key Value with `noeviction`), see [`render.yaml`](file:///Users/rishaankumar/Desktop/messiah/render.yaml) and the dedicated operational suite:
+
+- [`docs/DEPLOYMENT_RENDER.md`](file:///Users/rishaankumar/Desktop/messiah/docs/DEPLOYMENT_RENDER.md)
+- [`docs/PRODUCTION_ENVIRONMENT_VARIABLES.md`](file:///Users/rishaankumar/Desktop/messiah/docs/PRODUCTION_ENVIRONMENT_VARIABLES.md)
+- [`docs/PRODUCTION_CHECKLIST.md`](file:///Users/rishaankumar/Desktop/messiah/docs/PRODUCTION_CHECKLIST.md)
+- [`docs/PRODUCTION_TROUBLESHOOTING.md`](file:///Users/rishaankumar/Desktop/messiah/docs/PRODUCTION_TROUBLESHOOTING.md)

@@ -5,6 +5,7 @@ import type { FastifyPluginAsync } from "fastify";
 export interface CorsPluginOptions {
   origin: string;
   extraOrigins?: string;
+  isProduction?: boolean;
 }
 
 const corsPlugin: FastifyPluginAsync<CorsPluginOptions> = async (
@@ -24,7 +25,7 @@ const corsPlugin: FastifyPluginAsync<CorsPluginOptions> = async (
     )
   );
 
-  const isProduction = process.env.NODE_ENV === "production";
+  const isProduction = opts.isProduction ?? process.env.NODE_ENV === "production";
 
   const corsOptions: FastifyCorsOptions = {
     origin: (origin, cb) => {
