@@ -18,8 +18,9 @@
 | `MESSIAH_ALLOWED_ORIGINS` | **Required** | No | Comma-separated frontend origins (`https://app.<domain>`) | Distinct per env | Non-empty exact origins (`http://`/`https://`); wildcard `*` throws fatal startup error; enforced on HTTP CORS + WebSocket `Origin` header |
 | `DATABASE_URL` | **Required** | **Yes** | Render `fromDatabase` (`messiah-postgres` internal `connectionString`) | Distinct DBs | Valid PostgreSQL 16 URI; private VPC only |
 | `DATABASE_POOL_MAX` | Optional (`20`) | No | Render Blueprint (`20`) | Higher in Prod | Integer `2..200` |
-| `REDIS_URL` | **Required** | **Yes** | Render `fromService` (`messiah-keyvalue` internal `connectionString`) | Distinct Key Value | `redis://` or TLS `rediss://` URI parsed with `parseBullmqRedisConnection` |
-| `ENABLE_EMBEDDED_WORKER` | **Recommended (`false`)** | No | Render Blueprint (`false`) | `false` on Render | Must be `"false"` when separate `messiah-worker` handles BullMQ jobs |
+| `REDIS_URL` | **Required** | **Yes** | Render `fromService` (paid) or Upstash Free `rediss://` URI | Distinct Key Value / Upstash | `redis://` or TLS `rediss://` URI parsed with `parseBullmqRedisConnection` |
+| `ENABLE_EMBEDDED_WORKER` | **Env-specific** | No | `"true"` on `$0` free tier; `"false"` when separate `messiah-worker` runs | Free vs Paid | Enables in-process BullMQ worker + periodic outbox sweeper in `messiah-api` |
+| `AUTO_MIGRATE_ON_BOOT` | Optional (`false`) | No | `"true"` ONLY on single-instance free tier (lacks `preDeployCommand`); `"false"` on paid multi-replica | Free vs Paid | Runs `pnpm --filter @messiah/db exec prisma migrate deploy` cleanly before Node starts |
 | `SUPABASE_URL` | **Required** | No | Supabase Dashboard -> Project Settings -> API | Separate Supabase project preferred | Valid `https://<ref>.supabase.co` URL; powers JWKS asymmetric verification |
 | `SUPABASE_JWT_SECRET` | Cond. (HS256) | **Yes** | Supabase Dashboard -> JWT Settings (if using legacy HS256) | Match Supabase project | Optional if Supabase uses asymmetric `ES256` JWKS; required ($\ge 32$ chars) for HS256 |
 | `SUPABASE_ANON_KEY` | Optional (Legacy schema field) | Public Key | Leave unset (`apps/web` uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) | Optional | Validated optional string in `ServerEnvSchema` only; not read by runtime code |

@@ -13,6 +13,7 @@ import {
   sanitizeNotificationPreview,
 } from "../services/notifications/index.js";
 import { logAuditEvent } from "../services/auditService.js";
+import { ChatQueueManager } from "../services/chat/chatQueue.js";
 
 const TEST_SECRET = new TextEncoder().encode("messiah_test_jwt_secret_minimum_32_characters_long");
 const TEST_VAULT_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -668,5 +669,14 @@ describe("MESSIAH Phase 7 — Production Hardening, Security Audit, Notification
     } finally {
       await prodApp.close();
     }
+  });
+
+  it("supports embedded periodic outbox sweeper start/stop cleanly when running single-service free mode", async () => {
+    const queueMgr = new ChatQueueManager();
+    expect(await queueMgr.sweepOutbox()).toBe(0);
+    queueMgr.startPeriodicOutboxSweep(60_000);
+    queueMgr.startPeriodicOutboxSweep(60_000);
+    queueMgr.stopPeriodicOutboxSweep();
+    await queueMgr.close();
   });
 });

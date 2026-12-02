@@ -108,9 +108,13 @@ export async function buildApp(opts: BuildAppOptions) {
   devicePresenceService.setRedis(app.redis);
   if (opts.env.REDIS_URL) {
     chatQueueManager.initialize(opts.env.REDIS_URL);
-    // In test environment or when explicitly configured, run embedded worker to process jobs
+    // In test environment or when explicitly configured (e.g. single-service free tier), run embedded worker & outbox sweeper
     if (opts.env.NODE_ENV === "test" || process.env.ENABLE_EMBEDDED_WORKER === "true") {
-      chatWorkerManager.start(opts.env.REDIS_URL);
+      const embeddedConcurrency = Math.max(1, Number(process.env.WORKER_CONCURRENCY) || 5);
+      chatWorkerManager.start(opts.env.REDIS_URL, embeddedConcurrency);
+      if (opts.env.NODE_ENV !== "test") {
+        chatQueueManager.startPeriodicOutboxSweep(5_000);
+      }
     }
     if (opts.env.NODE_ENV !== "test") {
       workflowSchedulerService.startPeriodicSweep(15_000);

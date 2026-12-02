@@ -1,41 +1,32 @@
 # MESSIAH — Production Render Deployment Guide (Singapore)
 
-> **Product:** MESSIAH v1.0.0 (`One intelligence layer. Every agent. Every device.`)  
-> **Target Region:** `singapore` (all Render services & managed datastores co-located on Render's Singapore private network)  
-> **Blueprint File:** [`render.yaml`](file:///Users/rishaankumar/Desktop/messiah/render.yaml)
+> **Product:** MESSIAH v1.0.0 (`One intelligence layer. Every agent. Every device.`)
+> **Target Region:** `singapore`
+> **Free-Tier Blueprint ($0/mo Default):** [`render.yaml`](file:///Users/rishaankumar/Desktop/messiah/render.yaml)
+> **Paid HA Upgrade Blueprint:** [`render.paid.yaml`](file:///Users/rishaankumar/Desktop/messiah/docs/render.paid.yaml)
 
 ---
 
-## 1. Production Architecture on Render
+## 1. Production Architecture on Render ($0 Free Tier vs Paid HA)
 
-```mermaid
-flowchart TB
-    Browser["Web / PWA / Capacitor Mobile / Tauri Desktop"] -->|HTTPS & WSS TLS Edge| RenderLB["Render Edge Proxy (Singapore)"]
-    Bridge["Local Agent Bridge Daemon (Workstation)"] -->|Outbound WSS TLS Only| RenderLB
+The root [`render.yaml`](file:///Users/rishaankumar/Desktop/messiah/render.yaml) provisions **$0/month Free-Tier compute** (`plan: free`) backed by permanent free external datastores so users can start immediately without paid subscriptions:
 
-    RenderLB -->|https://app.<domain>| WebSvc["messiah-web\n(Next.js 16 Standalone)\nDocker :3000"]
-    RenderLB -->|https://api.<domain> & wss://api.<domain>/api/v1/realtime| ApiSvc["messiah-api\n(Fastify 5 API + WS)\nDocker :3001"]
+- **`messiah-api` (`plan: free`, `singapore`)**: Runs Fastify 5 REST/WS + embedded BullMQ worker (`ENABLE_EMBEDDED_WORKER=true`), periodic transactional outbox sweeper (`5000ms`), and Workflow cron sweeper (`15000ms`). Uses `AUTO_MIGRATE_ON_BOOT=true` because Render Free web services do not support `preDeployCommand`.
+- **`messiah-web` (`plan: free`, `singapore`)**: Runs Next.js 16 standalone SSR + installable PWA.
+- **External Free Datastores**:
+  - **Supabase Free (Auth + PostgreSQL 16 + `pgvector`)**: Avoids Render Free PostgreSQL's 30-day database deletion. **Critical:** use Supabase's **IPv4 Session Pooler** URI (`aws-0-<region>.pooler.supabase.com:5432`, `?sslmode=require&connection_limit=5`) because direct `db.<ref>.supabase.co` resolves IPv6-only on free Supabase projects.
+  - **Upstash Free Redis (`rediss://`)**: TLS connection parsed via `parseBullmqRedisConnection()`.
+- **Free Tier Trade-Offs**: Render free web services spin down after 15 minutes of inactivity (~30–60s cold wake), and Upstash Free enforces a 500K commands/month limit. Upgrade to [`render.paid.yaml`](file:///Users/rishaankumar/Desktop/messiah/docs/render.paid.yaml) for zero-cold-start instances, private Render VPC datastores, `preDeployCommand`, and a dedicated `messiah-worker`.
 
-    subgraph PrivateVPC ["Render Singapore Private Network (Zero Public DB/Cache Exposure)"]
-        ApiSvc -->|Internal PostgreSQL| PG["messiah-postgres\nPostgreSQL 16 + pgvector\nipAllowList: []"]
-        ApiSvc -->|Internal Redis Protocol| KV["messiah-keyvalue\nPaid Valkey (noeviction)\nipAllowList: []"]
-        WorkerSvc["messiah-worker\nBullMQ + Outbox + Cron\nPrivate Docker Worker"] -->|Internal PostgreSQL| PG
-        WorkerSvc -->|Internal Redis Protocol| KV
-    end
+### Deployed Services (`render.yaml` Free Default & `docs/render.paid.yaml` Paid Upgrade)
 
-    WebSvc -->|Auth SSR & Client Session| Supabase["Existing Supabase Auth Project"]
-    ApiSvc -->|JWT HS256 / JWKS Verification| Supabase
-```
-
-### Deployed Services (`render.yaml`)
-
-| Render Resource | Type / Plan | Dockerfile & Context | Start / Health / Pre-Deploy |
-|---|---|---|---|
-| `messiah-postgres` | Managed PostgreSQL 16 (`basic-1gb`, `singapore`) | Managed datastore (`ipAllowList: []`) | Persistent storage; enables `pgvector` extension (`CREATE EXTENSION IF NOT EXISTS vector;`) |
-| `messiah-keyvalue` | Paid Key Value (`256mb`, `singapore`, `maxmemoryPolicy: noeviction`) | Managed datastore (`ipAllowList: []`) | Required non-evicting store for BullMQ (`messiah-chat-generation`), WS tickets, & presence |
-| `messiah-api` | Public Web Service (`starter`, `docker`, `singapore`) | `./apps/server/Dockerfile` (`dockerContext: .`) | Pre-deploy: `pnpm --filter @messiah/db exec prisma migrate deploy`; Start: `node apps/server/dist/server.js`; Health: `/health/ready` |
-| `messiah-web` | Public Web Service (`starter`, `docker`, `singapore`) | `./apps/web/Dockerfile` (`dockerContext: .`) | Start: `node apps/web/server.js`; Health: `/api/health` |
-| `messiah-worker` | Private Background Worker (`starter`, `docker`, `singapore`) | `./apps/worker/Dockerfile` (`dockerContext: .`) | Start: `node apps/worker/dist/index.js`; No public port exposed |
+| Render Resource | Free Blueprint (`render.yaml`, $0/mo) | Paid Upgrade (`docs/render.paid.yaml`) |
+|---|---|---|
+| PostgreSQL 16 + `pgvector` | External **Supabase Free** IPv4 Session Pooler (`:5432`) | Managed `messiah-postgres` (`basic-1gb`, `ipAllowList: []`) |
+| Redis / Key Value | External **Upstash Free** (`rediss://`) | Managed `messiah-keyvalue` (`256mb`, `noeviction`, `ipAllowList: []`) |
+| `messiah-api` | `plan: free`, `ENABLE_EMBEDDED_WORKER=true`, `AUTO_MIGRATE_ON_BOOT=true`, `/health/ready` | `plan: starter`, `ENABLE_EMBEDDED_WORKER=false`, `preDeployCommand` |
+| `messiah-web` | `plan: free`, `/api/health` | `plan: starter`, `/api/health` |
+| `messiah-worker` | Embedded inside `messiah-api` (no paid worker) | Private `worker` (`plan: starter`) |
 
 ---
 
@@ -63,7 +54,8 @@ Every Dockerfile in this monorepo requires **`dockerContext: .` (repository root
 1. **Migration Policy**:
    - All schema evolution uses tracked migrations inside `packages/db/prisma/migrations/` (`0_init` through `10_notifications_push_and_sessions`, `11` migrations total).
    - **NEVER** run `prisma db push` or reset (`prisma migrate reset`) against staging or production.
-   - **NEVER** embed `prisma migrate deploy` inside `messiah-web`, `messiah-worker`, or `messiah-api` container startup commands; Render's `preDeployCommand` on `messiah-api` executes `pnpm --filter @messiah/db exec prisma migrate deploy` once prior to routing new traffic, aborting deployment cleanly if a migration fails.
+   - **Paid / Multi-Replica Rule (`docs/render.paid.yaml`)**: **NEVER** embed `prisma migrate deploy` inside `messiah-web`, `messiah-worker`, or multi-replica `messiah-api` startup commands (`AUTO_MIGRATE_ON_BOOT` remains unset/`false`); Render's `preDeployCommand` executes `pnpm --filter @messiah/db exec prisma migrate deploy` once prior to rollout.
+   - **Single-Instance Free Tier (`render.yaml`)**: Render Free compute disallows `preDeployCommand`, so [`apps/server/Dockerfile`](file:///Users/rishaankumar/Desktop/messiah/apps/server/Dockerfile) runs `pnpm --filter @messiah/db exec prisma migrate deploy` before booting `server.js` strictly when `AUTO_MIGRATE_ON_BOOT=true` on the single free `messiah-api` container.
 2. **Enabling `pgvector` on Render PostgreSQL 16**:
    - Migration `9_vector_memory_and_workflows/migration.sql` executes `CREATE EXTENSION IF NOT EXISTS vector;` and creates GIN lexical + dimension-partitioned HNSW cosine indexes (`idx_memory_embeddings_hnsw_1536`, `idx_memory_embeddings_hnsw_768`).
    - Render PostgreSQL 16 natively includes `pgvector`. If initial `preDeployCommand` reports insufficient privilege on `CREATE EXTENSION`, connect once with Render's admin PSQL URL (temporarily adding your admin CIDR IP in Render Dashboard -> Postgres -> Networking, or from Render Shell) and execute:

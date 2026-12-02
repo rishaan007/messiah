@@ -1,5 +1,7 @@
 FROM node:24-alpine AS base
-RUN corepack enable && corepack prepare pnpm@12.21.0 --activate
+ENV COREPACK_HOME=/usr/local/share/corepack
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable && corepack prepare pnpm@12.21.0 --activate && pnpm --version >/dev/null && chmod -R a+rX /usr/local/share/corepack
 WORKDIR /app
 
 FROM base AS builder
@@ -27,4 +29,4 @@ USER messiah
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD sh -c 'wget -qO- "http://127.0.0.1:${PORT:-3001}/health/live" || exit 1'
-CMD ["node", "apps/server/dist/server.js"]
+CMD ["sh", "-c", "set -e; if [ \"${AUTO_MIGRATE_ON_BOOT:-false}\" = \"true\" ]; then ./packages/db/node_modules/.bin/prisma migrate deploy --schema=packages/db/prisma/schema.prisma; fi; exec node apps/server/dist/server.js"]

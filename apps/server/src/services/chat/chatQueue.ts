@@ -25,6 +25,8 @@ export interface GenerationJobPayload {
 
 export class ChatQueueManager {
   private queue: Queue<GenerationJobPayload> | null = null;
+  private outboxSweepTimer: NodeJS.Timeout | null = null;
+  private isSweepingOutbox = false;
 
   public initialize(redisUrl: string): Queue<GenerationJobPayload> {
     if (this.queue) {
@@ -144,9 +146,10 @@ export class ChatQueueManager {
    * Outbox Sweeper: Finds any PENDING outbox events and dispatches them to BullMQ.
    */
   public async sweepOutbox(): Promise<number> {
-    if (!this.queue) {
+    if (this.isSweepingOutbox || !this.queue) {
       return 0;
     }
+    this.isSweepingOutbox = true;
 
     try {
       const pendingEvents = await prisma.outboxEvent.findMany({
@@ -209,10 +212,31 @@ export class ChatQueueManager {
     } catch (err) {
       console.error("[ChatQueueManager] Error during outbox sweep:", err);
       return 0;
+    } finally {
+      this.isSweepingOutbox = false;
+    }
+  }
+
+  public startPeriodicOutboxSweep(intervalMs = 5000): void {
+    if (this.outboxSweepTimer) {
+      return;
+    }
+    this.outboxSweepTimer = setInterval(() => {
+      this.sweepOutbox().catch((err) => {
+        console.error("[ChatQueueManager] Periodic outbox sweep error:", err);
+      });
+    }, intervalMs);
+  }
+
+  public stopPeriodicOutboxSweep(): void {
+    if (this.outboxSweepTimer) {
+      clearInterval(this.outboxSweepTimer);
+      this.outboxSweepTimer = null;
     }
   }
 
   public async close(): Promise<void> {
+    this.stopPeriodicOutboxSweep();
     if (this.queue) {
       await this.queue.close();
       this.queue = null;
