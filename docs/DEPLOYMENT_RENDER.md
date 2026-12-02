@@ -52,7 +52,7 @@ Every Dockerfile in this monorepo requires **`dockerContext: .` (repository root
 ## 3. Database Migrations & `pgvector` Setup
 
 1. **Migration Policy**:
-   - All schema evolution uses tracked migrations inside `packages/db/prisma/migrations/` (`0_init` through `10_notifications_push_and_sessions`, `11` migrations total).
+   - All schema evolution uses tracked migrations inside `packages/db/prisma/migrations/` (`0_init` through `10_notifications_push_and_sessions`, `12` migrations total including `5_mcp_tool_execution_index`).
    - **NEVER** run `prisma db push` or reset (`prisma migrate reset`) against staging or production.
    - **Paid / Multi-Replica Rule (`docs/render.paid.yaml`)**: **NEVER** embed `prisma migrate deploy` inside `messiah-web`, `messiah-worker`, or multi-replica `messiah-api` startup commands (`AUTO_MIGRATE_ON_BOOT` remains unset/`false`); Render's `preDeployCommand` executes `pnpm --filter @messiah/db exec prisma migrate deploy` once prior to rollout.
    - **Single-Instance Free Tier (`render.yaml`)**: Render Free compute disallows `preDeployCommand`, so [`apps/server/Dockerfile`](file:///Users/rishaankumar/Desktop/messiah/apps/server/Dockerfile) runs `pnpm --filter @messiah/db exec prisma migrate deploy` before booting `server.js` strictly when `AUTO_MIGRATE_ON_BOOT=true` on the single free `messiah-api` container.

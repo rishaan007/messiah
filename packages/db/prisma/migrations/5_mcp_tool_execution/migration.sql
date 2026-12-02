@@ -81,10 +81,6 @@ CREATE INDEX "mcp_tool_approvals_workspace_id_status_idx" ON "mcp_tool_approvals
 -- CreateIndex
 CREATE INDEX "mcp_tool_approvals_expires_at_idx" ON "mcp_tool_approvals"("expires_at");
 
--- Update Single Active Run Concurrency Index to include AWAITING_APPROVAL
-DROP INDEX IF EXISTS "idx_generation_runs_single_active_per_thread";
-CREATE UNIQUE INDEX "idx_generation_runs_single_active_per_thread" ON "generation_runs" ("thread_id") WHERE status IN ('PENDING', 'STREAMING', 'AWAITING_APPROVAL');
-
 -- AddForeignKey
 ALTER TABLE "mcp_tool_calls" ADD CONSTRAINT "mcp_tool_calls_generation_run_id_fkey" FOREIGN KEY ("generation_run_id") REFERENCES "generation_runs"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

@@ -32,7 +32,7 @@
 
 ## 3. Database Extension & Migration Verification
 
-- [ ] **Pre-Deploy Migration Run**: Inspect `messiah-api` pre-deploy build/deploy logs confirming `pnpm --filter @messiah/db exec prisma migrate deploy` completed all 11 migrations (`0_init` .. `10_notifications_push_and_sessions`) cleanly.
+- [ ] **Pre-Deploy Migration Run**: Inspect `messiah-api` pre-deploy build/deploy logs confirming `pnpm --filter @messiah/db exec prisma migrate deploy` completed all 12 migrations (`0_init` .. `10_notifications_push_and_sessions`, including `5_mcp_tool_execution_index`) cleanly.
 - [ ] **Confirm `pgvector` Extension & HNSW Indexes**: Using Render's database shell / temporary allowlisted `psql` session (remove CIDR right after!):
   ```sql
   SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';
